@@ -1,0 +1,455 @@
+{% extends "base.html" %}
+
+{% block title %}View Logs - Windows Event Log Monitor{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4">
+            <i class="bi bi-list-ul"></i>
+            Event Logs
+            {% if logs_data.total %}
+                <small class="text-muted">({{ "{:,}".format(logs_data.total) }} total)</small>
+            {% endif %}
+        </h1>
+    </div>
+</div>
+
+<!-- Filters -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-header">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    <i class="bi bi-funnel"></i>
+                    Filters
+                </h6>
+            </div>
+            <div class="card-body">
+                <form method="GET" action="{{ url_for('views.logs') }}" id="filterForm">
+                    <div class="row g-3">
+                        <!-- Log Type Filter -->
+                        <div class="col-md-2">
+                            <label for="log_type" class="form-label">Log Type</label>
+                            <select class="form-select" name="log_type" id="log_type">
+                                <option value="all">All Types</option>
+                                <option value="System" {% if current_filters.log_type == 'System' %}selected{% endif %}>System</option>
+                                <option value="Application" {% if current_filters.log_type == 'Application' %}selected{% endif %}>Application</option>
+                                <option value="Security" {% if current_filters.log_type == 'Security' %}selected{% endif %}>Security</option>
+                            </select>
+                        </div>
+
+                        <!-- Level Filter -->
+                        <div class="col-md-2">
+                            <label for="level" class="form-label">Level</label>
+                            <select class="form-select" name="level" id="level">
+                                <option value="all">All Levels</option>
+                                <option value="Critical" {% if current_filters.level == 'Critical' %}selected{% endif %}>Critical</option>
+                                <option value="Error" {% if current_filters.level == 'Error' %}selected{% endif %}>Error</option>
+                                <option value="Warning" {% if current_filters.level == 'Warning' %}selected{% endif %}>Warning</option>
+                                <option value="Information" {% if current_filters.level == 'Information' %}selected{% endif %}>Information</option>
+                                <option value="Verbose" {% if current_filters.level == 'Verbose' %}selected{% endif %}>Verbose</option>
+                            </select>
+                        </div>
+
+                        <!-- Event ID Filter -->
+                        <div class="col-md-2">
+                            <label for="event_id" class="form-label">Event ID</label>
+                            <input type="number" class="form-control" name="event_id" id="event_id" 
+                                   value="{{ current_filters.event_id or '' }}" placeholder="e.g. 4624">
+                        </div>
+
+                        <!-- Source Filter -->
+                        <div class="col-md-2">
+                            <label for="source" class="form-label">Source</label>
+                            <input type="text" class="form-control" name="source" id="source" 
+                                   value="{{ current_filters.source or '' }}" placeholder="e.g. Microsoft-Windows">
+                        </div>
+
+                        <!-- Date Range -->
+                        <div class="col-md-2">
+                            <label for="start_date" class="form-label">Start Date</label>
+                            <input type="datetime-local" class="form-control" name="start_date" id="start_date" 
+                                   value="{{ current_filters.start_date or '' }}">
+                        </div>
+
+                        <div class="col-md-2">
+                            <label for="end_date" class="form-label">End Date</label>
+                            <input type="datetime-local" class="form-control" name="end_date" id="end_date" 
+                                   value="{{ current_filters.end_date or '' }}">
+                        </div>
+
+                        <!-- Search -->
+                        <div class="col-md-6">
+                            <label for="search" class="form-label">Search Message</label>
+                            <input type="text" class="form-control" name="search" id="search" 
+                                   value="{{ current_filters.search or '' }}" placeholder="Search in log messages...">
+                        </div>
+
+                        <!-- Per Page -->
+                        <div class="col-md-2">
+                            <label for="per_page" class="form-label">Per Page</label>
+                            <select class="form-select" name="per_page" id="per_page">
+                                <option value="25" {% if current_filters.per_page == '25' %}selected{% endif %}>25</option>
+                                <option value="50" {% if current_filters.per_page == '50' or not current_filters.per_page %}selected{% endif %}>50</option>
+                                <option value="100" {% if current_filters.per_page == '100' %}selected{% endif %}>100</option>
+                            </select>
+                        </div>
+
+                        <!-- Buttons -->
+                        <div class="col-md-4 d-flex align-items-end">
+                            <button type="submit" class="btn btn-primary me-2">
+                                <i class="bi bi-search"></i> Filter
+                            </button>
+                            <a href="{{ url_for('views.logs') }}" class="btn btn-outline-secondary">
+                                <i class="bi bi-x-circle"></i> Clear
+                            </a>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Results -->
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    <i class="bi bi-table"></i>
+                    Log Entries
+                    {% if logs_data.total %}
+                        ({{ "{:,}".format(logs_data.total) }} total)
+                    {% endif %}
+                </h6>
+                
+                <div class="btn-group" role="group">
+                    <button type="button" class="btn btn-outline-primary btn-sm" onclick="refreshLogs()">
+                        <i class="bi bi-arrow-clockwise"></i> Refresh
+                    </button>
+                    <button type="button" class="btn btn-outline-success btn-sm" onclick="exportLogs()">
+                        <i class="bi bi-download"></i> Export
+                    </button>
+                </div>
+            </div>
+            
+            <div class="card-body p-0">
+                {% if logs_data.logs %}
+                    <div class="table-responsive">
+                        <table class="table table-hover mb-0">
+                            <thead class="table-light">
+                                <tr>
+                                    <th style="width: 12%">Timestamp</th>
+                                    <th style="width: 8%">Type</th>
+                                    <th style="width: 8%">Level</th>
+                                    <th style="width: 6%">Event ID</th>
+                                    <th style="width: 15%">Source</th>
+                                    <th style="width: 8%">Computer</th>
+                                    <th>Message</th>
+                                    <th style="width: 5%">Actions</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for log in logs_data.logs %}
+                                <tr>
+                                    <td>
+                                        <small class="text-nowrap">
+                                            {{ log.timestamp|datetime }}
+                                        </small>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-secondary">{{ log.log_type }}</span>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-{{ get_level_class(log.level) }}">
+                                            {{ log.level }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <code>{{ log.event_id }}</code>
+                                    </td>
+                                    <td>
+                                        <small title="{{ log.source }}">
+                                            {{ log.source|truncate(20) }}
+                                        </small>
+                                    </td>
+                                    <td>
+                                        <small>{{ log.computer_name }}</small>
+                                    </td>
+                                    <td>
+                                        <div class="log-message" title="{{ log.message }}">
+                                            {{ log.message|truncate_message(100) }}
+                                        </div>
+                                    </td>
+                                    <td>
+                                        <button type="button" class="btn btn-sm btn-outline-info" 
+                                                onclick="showLogDetails({{ log.id }})" 
+                                                title="View Details">
+                                            <i class="bi bi-eye"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                    
+                    <!-- Pagination -->
+                    {% if logs_data.pages > 1 %}
+                    <div class="card-footer">
+                        <nav aria-label="Log pagination">
+                            <ul class="pagination justify-content-center mb-0">
+                                <!-- Previous -->
+                                {% if logs_data.has_prev %}
+                                <li class="page-item">
+                                    <a class="page-link" href="{{ url_for('views.logs', page=logs_data.prev_num, **current_filters) }}">
+                                        <i class="bi bi-chevron-left"></i> Previous
+                                    </a>
+                                </li>
+                                {% else %}
+                                <li class="page-item disabled">
+                                    <span class="page-link">
+                                        <i class="bi bi-chevron-left"></i> Previous
+                                    </span>
+                                </li>
+                                {% endif %}
+                                
+                                <!-- Page numbers -->
+                                {% set start_page = [1, logs_data.current_page - 2]|max %}
+                                {% set end_page = [logs_data.pages, logs_data.current_page + 2]|min %}
+                                
+                                {% if start_page > 1 %}
+                                <li class="page-item">
+                                    <a class="page-link" href="{{ url_for('views.logs', page=1, **current_filters) }}">1</a>
+                                </li>
+                                {% if start_page > 2 %}
+                                <li class="page-item disabled">
+                                    <span class="page-link">...</span>
+                                </li>
+                                {% endif %}
+                                {% endif %}
+                                
+                                {% for page_num in range(start_page, end_page + 1) %}
+                                <li class="page-item {% if page_num == logs_data.current_page %}active{% endif %}">
+                                    <a class="page-link" href="{{ url_for('views.logs', page=page_num, **current_filters) }}">
+                                        {{ page_num }}
+                                    </a>
+                                </li>
+                                {% endfor %}
+                                
+                                {% if end_page < logs_data.pages %}
+                                {% if end_page < logs_data.pages - 1 %}
+                                <li class="page-item disabled">
+                                    <span class="page-link">...</span>
+                                </li>
+                                {% endif %}
+                                <li class="page-item">
+                                    <a class="page-link" href="{{ url_for('views.logs', page=logs_data.pages, **current_filters) }}">
+                                        {{ logs_data.pages }}
+                                    </a>
+                                </li>
+                                {% endif %}
+                                
+                                <!-- Next -->
+                                {% if logs_data.has_next %}
+                                <li class="page-item">
+                                    <a class="page-link" href="{{ url_for('views.logs', page=logs_data.next_num, **current_filters) }}">
+                                        Next <i class="bi bi-chevron-right"></i>
+                                    </a>
+                                </li>
+                                {% else %}
+                                <li class="page-item disabled">
+                                    <span class="page-link">
+                                        Next <i class="bi bi-chevron-right"></i>
+                                    </span>
+                                </li>
+                                {% endif %}
+                            </ul>
+                        </nav>
+                        
+                        <div class="text-center mt-2">
+                            <small class="text-muted">
+                                Showing {{ ((logs_data.current_page - 1) * logs_data.per_page + 1) }} to 
+                                {{ [logs_data.current_page * logs_data.per_page, logs_data.total]|min }} 
+                                of {{ "{:,}".format(logs_data.total) }} entries
+                            </small>
+                        </div>
+                    </div>
+                    {% endif %}
+                    
+                {% else %}
+                    <div class="text-center py-5">
+                        <i class="bi bi-search display-1 text-muted"></i>
+                        <h4 class="mt-3 text-muted">No logs found</h4>
+                        <p class="text-muted">Try adjusting your filters or check back later.</p>
+                        
+                        <form method="POST" action="{{ url_for('views.manual_fetch') }}" class="d-inline">
+                            <button type="submit" class="btn btn-primary">
+                                <i class="bi bi-arrow-clockwise"></i> Fetch New Logs
+                            </button>
+                        </form>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Log Details Modal -->
+<div class="modal fade" id="logDetailsModal" tabindex="-1" aria-labelledby="logDetailsModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="logDetailsModalLabel">
+                    <i class="bi bi-info-circle"></i>
+                    Log Entry Details
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" id="logDetailsContent">
+                <div class="text-center">
+                    <div class="spinner-border" role="status">
+                        <span class="visually-hidden">Loading...</span>
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+function refreshLogs() {
+    window.location.reload();
+}
+
+function exportLogs() {
+    // Create export URL with current filters
+    const form = document.getElementById('filterForm');
+    const formData = new FormData(form);
+    const params = new URLSearchParams(formData);
+    params.append('export', 'csv');
+    
+    // Download CSV
+    window.open('/api/logs/export?' + params.toString(), '_blank');
+}
+
+function showLogDetails(logId) {
+    const modal = new bootstrap.Modal(document.getElementById('logDetailsModal'));
+    const content = document.getElementById('logDetailsContent');
+    
+    // Show loading spinner
+    content.innerHTML = `
+        <div class="text-center">
+            <div class="spinner-border" role="status">
+                <span class="visually-hidden">Loading...</span>
+            </div>
+        </div>
+    `;
+    
+    modal.show();
+    
+    // Fetch log details
+    fetch(`/api/logs/${logId}`)
+        .then(response => response.json())
+        .then(data => {
+            if (data.status === 'success') {
+                const log = data.data;
+                content.innerHTML = `
+                    <div class="row">
+                        <div class="col-md-6">
+                            <strong>Log Type:</strong><br>
+                            <span class="badge bg-secondary mb-2">${log.log_type}</span>
+                        </div>
+                        <div class="col-md-6">
+                            <strong>Level:</strong><br>
+                            <span class="badge bg-${getLevelClass(log.level)} mb-2">${log.level}</span>
+                        </div>
+                        <div class="col-md-6">
+                            <strong>Event ID:</strong><br>
+                            <code>${log.event_id}</code>
+                        </div>
+                        <div class="col-md-6">
+                            <strong>Record ID:</strong><br>
+                            ${log.record_id || 'N/A'}
+                        </div>
+                        <div class="col-md-6">
+                            <strong>Source:</strong><br>
+                            ${log.source}
+                        </div>
+                        <div class="col-md-6">
+                            <strong>Computer:</strong><br>
+                            ${log.computer_name}
+                        </div>
+                        <div class="col-md-6">
+                            <strong>Event Time:</strong><br>
+                            ${new Date(log.timestamp).toLocaleString()}
+                        </div>
+                        <div class="col-md-6">
+                            <strong>Stored At:</strong><br>
+                            ${new Date(log.created_at).toLocaleString()}
+                        </div>
+                        <div class="col-12 mt-3">
+                            <strong>Message:</strong><br>
+                            <div class="border p-3 bg-light" style="max-height: 300px; overflow-y: auto;">
+                                <pre class="mb-0">${log.message}</pre>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            } else {
+                content.innerHTML = `
+                    <div class="alert alert-danger">
+                        <i class="bi bi-exclamation-triangle"></i>
+                        Error loading log details: ${data.message}
+                    </div>
+                `;
+            }
+        })
+        .catch(error => {
+            content.innerHTML = `
+                <div class="alert alert-danger">
+                    <i class="bi bi-exclamation-triangle"></i>
+                    Error loading log details: ${error.message}
+                </div>
+            `;
+        });
+}
+
+function getLevelClass(level) {
+    const levelClasses = {
+        'Critical': 'danger',
+        'Error': 'danger',
+        'Warning': 'warning',
+        'Information': 'info',
+        'Verbose': 'secondary'
+    };
+    return levelClasses[level] || 'secondary';
+}
+
+// Auto-submit form on filter changes (with debounce)
+let filterTimeout;
+document.querySelectorAll('#filterForm select, #filterForm input[type="datetime-local"]').forEach(element => {
+    element.addEventListener('change', function() {
+        clearTimeout(filterTimeout);
+        filterTimeout = setTimeout(() => {
+            document.getElementById('filterForm').submit();
+        }, 500);
+    });
+});
+
+// Search input with debounce
+document.getElementById('search').addEventListener('input', function() {
+    clearTimeout(filterTimeout);
+    filterTimeout = setTimeout(() => {
+        document.getElementById('filterForm').submit();
+    }, 1000);
+});
+</script>
+{% endblock %}

@@ -1,0 +1,324 @@
+{% extends "base.html" %}
+
+{% block title %}System Status - Windows Event Log Monitor{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4">
+            <i class="bi bi-gear"></i>
+            System Status
+        </h1>
+    </div>
+</div>
+
+<!-- Status Overview -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-header">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    <i class="bi bi-activity"></i>
+                    System Health Overview
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="row">
+                    <div class="col-md-4">
+                        <div class="d-flex align-items-center mb-3">
+                            <div class="status-indicator {{ 'online' if status.database.status else 'offline' }}"></div>
+                            <div>
+                                <strong>Database Connection</strong><br>
+                                <small class="text-muted">PostgreSQL</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="d-flex align-items-center mb-3">
+                            <div class="status-indicator {{ 'online' if status.scheduler.running else 'offline' }}"></div>
+                            <div>
+                                <strong>Background Scheduler</strong><br>
+                                <small class="text-muted">Log Collection Service</small>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-4">
+                        <div class="d-flex align-items-center mb-3">
+                            <div class="status-indicator {{ 'online' if status.event_logs.access else 'offline' }}"></div>
+                            <div>
+                                <strong>Event Log Access</strong><br>
+                                <small class="text-muted">Windows API</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Detailed Status Information -->
+<div class="row">
+    <div class="col-md-6">
+        <div class="card shadow mb-4">
+            <div class="card-header">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    <i class="bi bi-database"></i>
+                    Database Status
+                </h6>
+            </div>
+            <div class="card-body">
+                {% if status.database.status %}
+                    <div class="alert alert-success">
+                        <i class="bi bi-check-circle"></i>
+                        Database connection is healthy
+                    </div>
+                    
+                    {% if status.database.stats %}
+                        <div class="row">
+                            <div class="col-6">
+                                <strong>Total Logs:</strong><br>
+                                {{ "{:,}".format(status.database.stats.total_logs or 0) }}
+                            </div>
+                            <div class="col-6">
+                                <strong>Recent (24h):</strong><br>
+                                {{ "{:,}".format(status.database.stats.recent_logs_24h or 0) }}
+                            </div>
+                        </div>
+                    {% endif %}
+                {% else %}
+                    <div class="alert alert-danger">
+                        <i class="bi bi-x-circle"></i>
+                        Database connection failed
+                        {% if status.database.stats.error %}
+                            <br><small>{{ status.database.stats.error }}</small>
+                        {% endif %}
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-6">
+        <div class="card shadow mb-4">
+            <div class="card-header">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    <i class="bi bi-clock"></i>
+                    Scheduler Status
+                </h6>
+            </div>
+            <div class="card-body">
+                {% if status.scheduler.running %}
+                    <div class="alert alert-success">
+                        <i class="bi bi-check-circle"></i>
+                        Background scheduler is running
+                    </div>
+                    
+                    {% if status.scheduler.jobs %}
+                        <strong>Active Jobs:</strong>
+                        <ul class="list-group list-group-flush mt-2">
+                            {% for job in status.scheduler.jobs %}
+                            <li class="list-group-item d-flex justify-content-between align-items-center">
+                                {{ job.name }}
+                                <small class="text-muted">
+                                    Next: {{ job.next_run or 'Not scheduled' }}
+                                </small>
+                            </li>
+                            {% endfor %}
+                        </ul>
+                    {% endif %}
+                {% else %}
+                    <div class="alert alert-warning">
+                        <i class="bi bi-exclamation-triangle"></i>
+                        Background scheduler is not running
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Event Log Access Status -->
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow mb-4">
+            <div class="card-header">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    <i class="bi bi-journal-text"></i>
+                    Event Log Access
+                </h6>
+            </div>
+            <div class="card-body">
+                {% if status.event_logs.access %}
+                    <div class="row">
+                        {% for log_type, accessible in status.event_logs.access.items() %}
+                        <div class="col-md-4 mb-3">
+                            <div class="d-flex align-items-center">
+                                <div class="status-indicator {{ 'online' if accessible else 'offline' }}"></div>
+                                <div>
+                                    <strong>{{ log_type }}</strong><br>
+                                    <small class="text-{{ 'success' if accessible else 'danger' }}">
+                                        {{ 'Accessible' if accessible else 'Access Denied' }}
+                                    </small>
+                                </div>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    
+                    {% if status.event_logs.info %}
+                        <hr>
+                        <h6>Log Information:</h6>
+                        <div class="table-responsive">
+                            <table class="table table-sm">
+                                <thead>
+                                    <tr>
+                                        <th>Log Type</th>
+                                        <th>Total Records</th>
+                                        <th>Oldest Record</th>
+                                        <th>Newest Record</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for log_type, info in status.event_logs.info.items() %}
+                                    <tr>
+                                        <td>{{ log_type }}</td>
+                                        <td>{{ "{:,}".format(info.total_records or 0) }}</td>
+                                        <td>{{ info.oldest_record or 'N/A' }}</td>
+                                        <td>{{ info.newest_record or 'N/A' }}</td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    {% endif %}
+                {% else %}
+                    <div class="alert alert-danger">
+                        <i class="bi bi-x-circle"></i>
+                        Cannot access Windows Event Logs
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Processing Metadata -->
+{% if status.metadata %}
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow mb-4">
+            <div class="card-header">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    <i class="bi bi-info-circle"></i>
+                    Processing Metadata
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="table-responsive">
+                    <table class="table table-striped">
+                        <thead>
+                            <tr>
+                                <th>Log Type</th>
+                                <th>Last Processed</th>
+                                <th>Total Records</th>
+                                <th>Error Count</th>
+                                <th>Last Error</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for meta in status.metadata %}
+                            <tr>
+                                <td>
+                                    <span class="badge bg-secondary">{{ meta.log_type }}</span>
+                                </td>
+                                <td>
+                                    {% if meta.last_processed_at %}
+                                        <small>{{ meta.last_processed_at|timeago }}</small>
+                                    {% else %}
+                                        <span class="text-muted">Never</span>
+                                    {% endif %}
+                                </td>
+                                <td>{{ "{:,}".format(meta.total_records or 0) }}</td>
+                                <td>
+                                    {% if meta.error_count > 0 %}
+                                        <span class="badge bg-warning">{{ meta.error_count }}</span>
+                                    {% else %}
+                                        <span class="badge bg-success">0</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if meta.last_error %}
+                                        <small class="text-danger" title="{{ meta.last_error }}">
+                                            {{ meta.last_error|truncate(50) }}
+                                        </small>
+                                    {% else %}
+                                        <span class="text-muted">None</span>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- Actions -->
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-header">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    <i class="bi bi-tools"></i>
+                    System Actions
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="btn-group" role="group">
+                    <form method="POST" action="{{ url_for('views.manual_fetch') }}" class="d-inline">
+                        <button type="submit" class="btn btn-primary">
+                            <i class="bi bi-arrow-clockwise"></i> Manual Fetch
+                        </button>
+                    </form>
+                    
+                    <button type="button" class="btn btn-outline-primary" onclick="location.reload()">
+                        <i class="bi bi-arrow-clockwise"></i> Refresh Status
+                    </button>
+                    
+                    <button type="button" class="btn btn-outline-info" onclick="checkSystemHealth()">
+                        <i class="bi bi-heart-pulse"></i> Health Check
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+async function checkSystemHealth() {
+    try {
+        const response = await fetch('/api/system/test');
+        const data = await response.json();
+        
+        if (data.status === 'success') {
+            showNotification('System health check completed', 'success');
+        } else {
+            showNotification('System health check failed: ' + data.message, 'error');
+        }
+    } catch (error) {
+        showNotification('Error performing health check: ' + error.message, 'error');
+    }
+}
+
+// Auto-refresh status every 30 seconds
+setInterval(function() {
+    location.reload();
+}, 30000);
+</script>
+{% endblock %}

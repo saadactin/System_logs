@@ -1,0 +1,376 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Windows Event Log Monitor{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4">
+            <i class="bi bi-speedometer2"></i>
+            Event Log Dashboard
+        </h1>
+    </div>
+</div>
+
+<!-- Statistics Cards -->
+<div class="row mb-4">
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="card border-left-primary shadow h-100 py-2">
+            <div class="card-body">
+                <div class="row no-gutters align-items-center">
+                    <div class="col mr-2">
+                        <div class="text-xs font-weight-bold text-primary text-uppercase mb-1">
+                            Total Logs
+                        </div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">
+                            {{ "{:,}".format(stats.total_logs or 0) }}
+                        </div>
+                    </div>
+                    <div class="col-auto">
+                        <i class="bi bi-journal-text fa-2x text-gray-300"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="card border-left-success shadow h-100 py-2">
+            <div class="card-body">
+                <div class="row no-gutters align-items-center">
+                    <div class="col mr-2">
+                        <div class="text-xs font-weight-bold text-success text-uppercase mb-1">
+                            Last 24 Hours
+                        </div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">
+                            {{ "{:,}".format(stats.recent_logs_24h or 0) }}
+                        </div>
+                    </div>
+                    <div class="col-auto">
+                        <i class="bi bi-clock fa-2x text-gray-300"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="card border-left-warning shadow h-100 py-2">
+            <div class="card-body">
+                <div class="row no-gutters align-items-center">
+                    <div class="col mr-2">
+                        <div class="text-xs font-weight-bold text-warning text-uppercase mb-1">
+                            Errors/Warnings (24h)
+                        </div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">
+                            {{ "{:,}".format(stats.error_warnings_24h or 0) }}
+                        </div>
+                    </div>
+                    <div class="col-auto">
+                        <i class="bi bi-exclamation-triangle fa-2x text-gray-300"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-3 col-md-6 mb-4">
+        <div class="card border-left-info shadow h-100 py-2">
+            <div class="card-body">
+                <div class="row no-gutters align-items-center">
+                    <div class="col mr-2">
+                        <div class="text-xs font-weight-bold text-info text-uppercase mb-1">
+                            Log Types
+                        </div>
+                        <div class="h5 mb-0 font-weight-bold text-gray-800">
+                            {{ stats.logs_by_type|length or 0 }}
+                        </div>
+                    </div>
+                    <div class="col-auto">
+                        <i class="bi bi-diagram-3 fa-2x text-gray-300"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row mb-4">
+    <!-- Log Types Chart -->
+    <div class="col-xl-6 col-lg-6">
+        <div class="card shadow mb-4">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    <i class="bi bi-pie-chart"></i>
+                    Logs by Type
+                </h6>
+            </div>
+            <div class="card-body">
+                <canvas id="logTypesChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Log Levels Chart -->
+    <div class="col-xl-6 col-lg-6">
+        <div class="card shadow mb-4">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    <i class="bi bi-bar-chart"></i>
+                    Logs by Level
+                </h6>
+            </div>
+            <div class="card-body">
+                <canvas id="logLevelsChart" width="400" height="200"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Logs and Top Sources -->
+<div class="row">
+    <!-- Recent Logs -->
+    <div class="col-xl-8 col-lg-7">
+        <div class="card shadow mb-4">
+            <div class="card-header py-3 d-flex flex-row align-items-center justify-content-between">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    <i class="bi bi-list-ul"></i>
+                    Recent Log Entries
+                </h6>
+                <a href="{{ url_for('views.logs') }}" class="btn btn-primary btn-sm">
+                    <i class="bi bi-eye"></i> View All
+                </a>
+            </div>
+            <div class="card-body">
+                {% if recent_logs %}
+                    <div class="table-responsive">
+                        <table class="table table-hover">
+                            <thead>
+                                <tr>
+                                    <th>Time</th>
+                                    <th>Type</th>
+                                    <th>Level</th>
+                                    <th>Source</th>
+                                    <th>Message</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for log in recent_logs[:10] %}
+                                <tr>
+                                    <td>
+                                        <small>{{ log.timestamp|datetime }}</small>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-secondary">{{ log.log_type }}</span>
+                                    </td>
+                                    <td>
+                                        <span class="badge bg-{{ get_level_class(log.level) }}">
+                                            {{ log.level }}
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <small>{{ log.source|truncate(20) }}</small>
+                                    </td>
+                                    <td>
+                                        <small>{{ log.message|truncate_message(80) }}</small>
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center text-muted py-4">
+                        <i class="bi bi-journal-x display-4"></i>
+                        <p class="mt-2">No recent logs found</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Top Sources -->
+    <div class="col-xl-4 col-lg-5">
+        <div class="card shadow mb-4">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    <i class="bi bi-trophy"></i>
+                    Top Event Sources (7 days)
+                </h6>
+            </div>
+            <div class="card-body">
+                {% if stats.top_sources %}
+                    {% for source in stats.top_sources[:10] %}
+                    <div class="d-flex align-items-center mb-3">
+                        <div class="flex-grow-1">
+                            <small class="fw-bold">{{ source.source|truncate(25) }}</small>
+                            <div class="progress" style="height: 6px;">
+                                {% set max_count = stats.top_sources[0].count if stats.top_sources else 1 %}
+                                {% set percentage = (source.count / max_count * 100) if max_count > 0 else 0 %}
+                                <div class="progress-bar bg-primary" 
+                                     style="width: {{ percentage }}%"></div>
+                            </div>
+                        </div>
+                        <div class="ms-2">
+                            <span class="badge bg-primary">{{ source.count }}</span>
+                        </div>
+                    </div>
+                    {% endfor %}
+                {% else %}
+                    <div class="text-center text-muted py-4">
+                        <i class="bi bi-bar-chart display-4"></i>
+                        <p class="mt-2">No data available</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Processing Status -->
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow mb-4">
+            <div class="card-header py-3">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    <i class="bi bi-gear"></i>
+                    Processing Status
+                </h6>
+            </div>
+            <div class="card-body">
+                {% if metadata %}
+                    <div class="table-responsive">
+                        <table class="table table-striped">
+                            <thead>
+                                <tr>
+                                    <th>Log Type</th>
+                                    <th>Total Records</th>
+                                    <th>Last Processed</th>
+                                    <th>Last Record ID</th>
+                                    <th>Errors</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for meta in metadata %}
+                                <tr>
+                                    <td>
+                                        <span class="badge bg-secondary">{{ meta.log_type }}</span>
+                                    </td>
+                                    <td>{{ "{:,}".format(meta.total_records or 0) }}</td>
+                                    <td>
+                                        {% if meta.last_processed_at %}
+                                            <small>{{ meta.last_processed_at|timeago }}</small>
+                                        {% else %}
+                                            <span class="text-muted">Never</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>{{ meta.last_record_id or 'N/A' }}</td>
+                                    <td>
+                                        {% if meta.error_count > 0 %}
+                                            <span class="badge bg-warning">{{ meta.error_count }}</span>
+                                        {% else %}
+                                            <span class="badge bg-success">0</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if meta.last_error %}
+                                            <span class="badge bg-danger">Error</span>
+                                        {% else %}
+                                            <span class="badge bg-success">OK</span>
+                                        {% endif %}
+                                    </td>
+                                </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <div class="text-center text-muted py-4">
+                        <i class="bi bi-gear display-4"></i>
+                        <p class="mt-2">No processing data available</p>
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+// Chart.js configurations
+document.addEventListener('DOMContentLoaded', function() {
+    // Log Types Chart
+    const logTypesData = {{ stats.logs_by_type|tojson if stats.logs_by_type else '{}'|safe }};
+    const logTypesCtx = document.getElementById('logTypesChart').getContext('2d');
+    
+    new Chart(logTypesCtx, {
+        type: 'doughnut',
+        data: {
+            labels: Object.keys(logTypesData),
+            datasets: [{
+                data: Object.values(logTypesData),
+                backgroundColor: [
+                    '#007bff',
+                    '#28a745',
+                    '#ffc107',
+                    '#dc3545',
+                    '#6f42c1'
+                ]
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    position: 'bottom'
+                }
+            }
+        }
+    });
+
+    // Log Levels Chart
+    const logLevelsData = {{ stats.logs_by_level|tojson if stats.logs_by_level else '{}'|safe }};
+    const logLevelsCtx = document.getElementById('logLevelsChart').getContext('2d');
+    
+    new Chart(logLevelsCtx, {
+        type: 'bar',
+        data: {
+            labels: Object.keys(logLevelsData),
+            datasets: [{
+                data: Object.values(logLevelsData),
+                backgroundColor: function(context) {
+                    const label = context.label;
+                    if (label === 'Critical' || label === 'Error') return '#dc3545';
+                    if (label === 'Warning') return '#ffc107';
+                    if (label === 'Information') return '#17a2b8';
+                    return '#6c757d';
+                }
+            }]
+        },
+        options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+                legend: {
+                    display: false
+                }
+            },
+            scales: {
+                y: {
+                    beginAtZero: true
+                }
+            }
+        }
+    });
+});
+
+// Auto-refresh dashboard every 5 minutes
+setInterval(function() {
+    window.location.reload();
+}, 300000);
+</script>
+{% endblock %}

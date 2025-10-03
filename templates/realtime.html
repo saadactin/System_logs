@@ -1,0 +1,591 @@
+{% extends "base.html" %}
+
+{% block title %}Real-time Monitor - Windows Event Log Monitor{% endblock %}
+
+{% block content %}
+<div class="row">
+    <div class="col-12">
+        <h1 class="mb-4">
+            <i class="bi bi-broadcast"></i>
+            Real-time Event Monitor
+            <span class="badge bg-success ms-2" id="connectionStatus">Connected</span>
+        </h1>
+    </div>
+</div>
+
+<!-- Control Panel -->
+<div class="row mb-4">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-header">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    <i class="bi bi-sliders"></i>
+                    Monitor Controls
+                </h6>
+            </div>
+            <div class="card-body">
+                <div class="row g-3 align-items-end">
+                    <div class="col-md-2">
+                        <label for="monitorLogType" class="form-label">Log Type</label>
+                        <select class="form-select" id="monitorLogType">
+                            <option value="all">All Types</option>
+                            <option value="System">System</option>
+                            <option value="Application">Application</option>
+                            <option value="Security">Security</option>
+                        </select>
+                    </div>
+                    
+                    <div class="col-md-2">
+                        <label for="monitorLevel" class="form-label">Min Level</label>
+                        <select class="form-select" id="monitorLevel">
+                            <option value="all">All Levels</option>
+                            <option value="Critical">Critical</option>
+                            <option value="Error">Error</option>
+                            <option value="Warning">Warning</option>
+                            <option value="Information">Information</option>
+                        </select>
+                    </div>
+                    
+                    <div class="col-md-2">
+                        <label for="refreshInterval" class="form-label">Refresh (sec)</label>
+                        <select class="form-select" id="refreshInterval">
+                            <option value="10">10 seconds</option>
+                            <option value="30" selected>30 seconds</option>
+                            <option value="60">1 minute</option>
+                            <option value="300">5 minutes</option>
+                        </select>
+                    </div>
+                    
+                    <div class="col-md-2">
+                        <label for="maxLogs" class="form-label">Max Display</label>
+                        <select class="form-select" id="maxLogs">
+                            <option value="50">50 logs</option>
+                            <option value="100" selected>100 logs</option>
+                            <option value="200">200 logs</option>
+                            <option value="500">500 logs</option>
+                        </select>
+                    </div>
+                    
+                    <div class="col-md-2">
+                        <button type="button" class="btn btn-success" id="startMonitor">
+                            <i class="bi bi-play-fill"></i> Start
+                        </button>
+                        <button type="button" class="btn btn-danger d-none" id="stopMonitor">
+                            <i class="bi bi-stop-fill"></i> Stop
+                        </button>
+                    </div>
+                    
+                    <div class="col-md-2">
+                        <button type="button" class="btn btn-outline-secondary" id="clearLogs">
+                            <i class="bi bi-trash"></i> Clear
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Statistics Row -->
+<div class="row mb-4">
+    <div class="col-md-3">
+        <div class="card bg-primary text-white shadow">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <div class="text-white-50 small">Total Received</div>
+                        <div class="h5 mb-0" id="totalCount">0</div>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="bi bi-journal-text fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-success text-white shadow">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <div class="text-white-50 small">Information</div>
+                        <div class="h5 mb-0" id="infoCount">0</div>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="bi bi-info-circle fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-warning text-white shadow">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <div class="text-white-50 small">Warnings</div>
+                        <div class="h5 mb-0" id="warningCount">0</div>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="bi bi-exclamation-triangle fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="col-md-3">
+        <div class="card bg-danger text-white shadow">
+            <div class="card-body">
+                <div class="d-flex justify-content-between">
+                    <div>
+                        <div class="text-white-50 small">Errors/Critical</div>
+                        <div class="h5 mb-0" id="errorCount">0</div>
+                    </div>
+                    <div class="align-self-center">
+                        <i class="bi bi-exclamation-octagon fa-2x"></i>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Real-time Logs Display -->
+<div class="row">
+    <div class="col-12">
+        <div class="card shadow">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <h6 class="m-0 font-weight-bold text-primary">
+                    <i class="bi bi-activity"></i>
+                    Live Event Stream
+                </h6>
+                <div>
+                    <small class="text-muted">
+                        Last update: <span id="lastUpdate">Never</span>
+                    </small>
+                </div>
+            </div>
+            
+            <div class="card-body p-0">
+                <div id="logContainer" style="height: 600px; overflow-y: auto;">
+                    <div class="text-center py-5" id="noLogsMessage">
+                        <i class="bi bi-broadcast display-1 text-muted"></i>
+                        <h4 class="mt-3 text-muted">Waiting for events...</h4>
+                        <p class="text-muted">Click "Start" to begin monitoring real-time events.</p>
+                    </div>
+                    
+                    <div class="table-responsive d-none" id="logsTable">
+                        <table class="table table-hover table-sm mb-0">
+                            <thead class="table-dark sticky-top">
+                                <tr>
+                                    <th style="width: 12%">Time</th>
+                                    <th style="width: 8%">Type</th>
+                                    <th style="width: 8%">Level</th>
+                                    <th style="width: 6%">Event ID</th>
+                                    <th style="width: 15%">Source</th>
+                                    <th>Message</th>
+                                    <th style="width: 5%">Action</th>
+                                </tr>
+                            </thead>
+                            <tbody id="logsTableBody">
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="card-footer">
+                <div class="d-flex justify-content-between align-items-center">
+                    <small class="text-muted">
+                        <i class="bi bi-info-circle"></i>
+                        Monitoring status: <span id="monitorStatus">Stopped</span>
+                    </small>
+                    <div>
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="scrollToTop">
+                            <i class="bi bi-arrow-up"></i> Top
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-primary" id="scrollToBottom">
+                            <i class="bi bi-arrow-down"></i> Bottom
+                        </button>
+                        <button type="button" class="btn btn-sm btn-outline-success" id="autoScroll" data-enabled="true">
+                            <i class="bi bi-arrow-down-circle"></i> Auto-scroll: ON
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Sound Controls (Hidden) -->
+<audio id="alertSound" preload="auto">
+    <source src="data:audio/wav;base64,UklGRnoGAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQoGAACBhYqFbF1fdJivrJBhNjVgodDbq2EcBj+a2/LDciUFLIHO8tiJNwgZaLvt559NEAxQp+PwtmMcBjiR1/LMeSwFJHfH8N2QQAoUXrTp66hVFApGn+DyvmwhCSGS2fPFdSYELobQ6OB/LQQWbL3q5plECgsRAWUqAACnWQAAtEoAACcXAAAn3RIpAOF/JJ4kAv+HQigB8ooUAgAAAAAAAAAA" type="audio/wav">
+</audio>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+class RealtimeMonitor {
+    constructor() {
+        this.isMonitoring = false;
+        this.eventSource = null;
+        this.refreshInterval = 30000; // 30 seconds
+        this.maxLogs = 100;
+        this.logBuffer = [];
+        this.stats = {
+            total: 0,
+            information: 0,
+            warning: 0,
+            error: 0
+        };
+        this.autoScrollEnabled = true;
+        this.filters = {
+            logType: 'all',
+            level: 'all'
+        };
+        
+        this.initializeElements();
+        this.bindEvents();
+        this.loadRecentLogs();
+    }
+    
+    initializeElements() {
+        this.startBtn = document.getElementById('startMonitor');
+        this.stopBtn = document.getElementById('stopMonitor');
+        this.clearBtn = document.getElementById('clearLogs');
+        this.logContainer = document.getElementById('logContainer');
+        this.logsTable = document.getElementById('logsTable');
+        this.logsTableBody = document.getElementById('logsTableBody');
+        this.noLogsMessage = document.getElementById('noLogsMessage');
+        this.connectionStatus = document.getElementById('connectionStatus');
+        this.monitorStatus = document.getElementById('monitorStatus');
+        this.lastUpdate = document.getElementById('lastUpdate');
+        this.autoScrollBtn = document.getElementById('autoScroll');
+        
+        // Stats elements
+        this.totalCount = document.getElementById('totalCount');
+        this.infoCount = document.getElementById('infoCount');
+        this.warningCount = document.getElementById('warningCount');
+        this.errorCount = document.getElementById('errorCount');
+    }
+    
+    bindEvents() {
+        this.startBtn.addEventListener('click', () => this.startMonitoring());
+        this.stopBtn.addEventListener('click', () => this.stopMonitoring());
+        this.clearBtn.addEventListener('click', () => this.clearLogs());
+        
+        document.getElementById('scrollToTop').addEventListener('click', () => {
+            this.logContainer.scrollTop = 0;
+        });
+        
+        document.getElementById('scrollToBottom').addEventListener('click', () => {
+            this.logContainer.scrollTop = this.logContainer.scrollHeight;
+        });
+        
+        this.autoScrollBtn.addEventListener('click', () => this.toggleAutoScroll());
+        
+        // Filter controls
+        document.getElementById('monitorLogType').addEventListener('change', (e) => {
+            this.filters.logType = e.target.value;
+            this.filterLogs();
+        });
+        
+        document.getElementById('monitorLevel').addEventListener('change', (e) => {
+            this.filters.level = e.target.value;
+            this.filterLogs();
+        });
+        
+        document.getElementById('refreshInterval').addEventListener('change', (e) => {
+            this.refreshInterval = parseInt(e.target.value) * 1000;
+            if (this.isMonitoring) {
+                this.stopMonitoring();
+                this.startMonitoring();
+            }
+        });
+        
+        document.getElementById('maxLogs').addEventListener('change', (e) => {
+            this.maxLogs = parseInt(e.target.value);
+            this.trimLogs();
+        });
+    }
+    
+    async loadRecentLogs() {
+        try {
+            const response = await fetch('/api/logs/recent?limit=50');
+            const data = await response.json();
+            
+            if (data.status === 'success') {
+                this.logBuffer = data.data.logs;
+                this.renderLogs();
+                this.updateStats();
+            }
+        } catch (error) {
+            console.error('Error loading recent logs:', error);
+        }
+    }
+    
+    startMonitoring() {
+        if (this.isMonitoring) return;
+        
+        this.isMonitoring = true;
+        this.startBtn.classList.add('d-none');
+        this.stopBtn.classList.remove('d-none');
+        this.updateConnectionStatus('Connecting...', 'warning');
+        this.updateMonitorStatus('Starting...');
+        
+        // Use Server-Sent Events for real-time updates
+        this.eventSource = new EventSource('/api/logs/realtime');
+        
+        this.eventSource.onopen = () => {
+            this.updateConnectionStatus('Connected', 'success');
+            this.updateMonitorStatus('Active');
+        };
+        
+        this.eventSource.onmessage = (event) => {
+            try {
+                const data = JSON.parse(event.data);
+                
+                if (data.error) {
+                    console.error('SSE Error:', data.error);
+                    this.updateConnectionStatus('Error', 'danger');
+                    return;
+                }
+                
+                if (data.logs && Array.isArray(data.logs)) {
+                    this.processNewLogs(data.logs);
+                    this.updateLastUpdate();
+                }
+                
+            } catch (error) {
+                console.error('Error parsing SSE data:', error);
+            }
+        };
+        
+        this.eventSource.onerror = () => {
+            this.updateConnectionStatus('Connection Error', 'danger');
+            if (this.isMonitoring) {
+                // Try to reconnect after 5 seconds
+                setTimeout(() => {
+                    if (this.isMonitoring) {
+                        this.stopMonitoring();
+                        this.startMonitoring();
+                    }
+                }, 5000);
+            }
+        };
+    }
+    
+    stopMonitoring() {
+        if (!this.isMonitoring) return;
+        
+        this.isMonitoring = false;
+        this.startBtn.classList.remove('d-none');
+        this.stopBtn.classList.add('d-none');
+        this.updateConnectionStatus('Disconnected', 'secondary');
+        this.updateMonitorStatus('Stopped');
+        
+        if (this.eventSource) {
+            this.eventSource.close();
+            this.eventSource = null;
+        }
+    }
+    
+    processNewLogs(newLogs) {
+        // Filter for new logs only (avoid duplicates)
+        const existingIds = new Set(this.logBuffer.map(log => log.id));
+        const trulyNewLogs = newLogs.filter(log => !existingIds.has(log.id));
+        
+        if (trulyNewLogs.length > 0) {
+            // Add new logs to the beginning of the buffer
+            this.logBuffer = [...trulyNewLogs, ...this.logBuffer];
+            
+            // Trim to max logs
+            this.trimLogs();
+            
+            // Update display
+            this.renderLogs();
+            this.updateStats();
+            
+            // Play sound for critical/error events
+            this.playAlertForCriticalEvents(trulyNewLogs);
+            
+            // Auto-scroll if enabled
+            if (this.autoScrollEnabled) {
+                setTimeout(() => {
+                    this.logContainer.scrollTop = 0; // Scroll to top (newest)
+                }, 100);
+            }
+        }
+    }
+    
+    trimLogs() {
+        if (this.logBuffer.length > this.maxLogs) {
+            this.logBuffer = this.logBuffer.slice(0, this.maxLogs);
+        }
+    }
+    
+    filterLogs() {
+        this.renderLogs();
+    }
+    
+    renderLogs() {
+        if (this.logBuffer.length === 0) {
+            this.noLogsMessage.classList.remove('d-none');
+            this.logsTable.classList.add('d-none');
+            return;
+        }
+        
+        this.noLogsMessage.classList.add('d-none');
+        this.logsTable.classList.remove('d-none');
+        
+        // Apply filters
+        let filteredLogs = this.logBuffer;
+        
+        if (this.filters.logType !== 'all') {
+            filteredLogs = filteredLogs.filter(log => log.log_type === this.filters.logType);
+        }
+        
+        if (this.filters.level !== 'all') {
+            const levelPriority = {
+                'Critical': 4,
+                'Error': 3,
+                'Warning': 2,
+                'Information': 1
+            };
+            const minPriority = levelPriority[this.filters.level] || 0;
+            filteredLogs = filteredLogs.filter(log => 
+                (levelPriority[log.level] || 0) >= minPriority
+            );
+        }
+        
+        // Render table rows
+        this.logsTableBody.innerHTML = filteredLogs.map(log => `
+            <tr class="log-row ${this.getRowClass(log.level)}">
+                <td>
+                    <small class="text-nowrap">
+                        ${new Date(log.timestamp).toLocaleString()}
+                    </small>
+                </td>
+                <td>
+                    <span class="badge bg-secondary">${log.log_type}</span>
+                </td>
+                <td>
+                    <span class="badge bg-${this.getLevelClass(log.level)}">${log.level}</span>
+                </td>
+                <td>
+                    <code>${log.event_id}</code>
+                </td>
+                <td>
+                    <small title="${log.source}">
+                        ${this.truncate(log.source, 20)}
+                    </small>
+                </td>
+                <td>
+                    <div class="log-message" title="${log.message}">
+                        ${this.truncate(log.message, 100)}
+                    </div>
+                </td>
+                <td>
+                    <button type="button" class="btn btn-sm btn-outline-info" 
+                            onclick="showLogDetails(${log.id})" title="View Details">
+                        <i class="bi bi-eye"></i>
+                    </button>
+                </td>
+            </tr>
+        `).join('');
+    }
+    
+    updateStats() {
+        this.stats.total = this.logBuffer.length;
+        this.stats.information = this.logBuffer.filter(log => log.level === 'Information').length;
+        this.stats.warning = this.logBuffer.filter(log => log.level === 'Warning').length;
+        this.stats.error = this.logBuffer.filter(log => 
+            log.level === 'Error' || log.level === 'Critical'
+        ).length;
+        
+        this.totalCount.textContent = this.stats.total.toLocaleString();
+        this.infoCount.textContent = this.stats.information.toLocaleString();
+        this.warningCount.textContent = this.stats.warning.toLocaleString();
+        this.errorCount.textContent = this.stats.error.toLocaleString();
+    }
+    
+    clearLogs() {
+        this.logBuffer = [];
+        this.renderLogs();
+        this.updateStats();
+    }
+    
+    toggleAutoScroll() {
+        this.autoScrollEnabled = !this.autoScrollEnabled;
+        this.autoScrollBtn.innerHTML = `
+            <i class="bi bi-arrow-down-circle"></i> 
+            Auto-scroll: ${this.autoScrollEnabled ? 'ON' : 'OFF'}
+        `;
+        this.autoScrollBtn.className = `btn btn-sm btn-outline-${this.autoScrollEnabled ? 'success' : 'secondary'}`;
+    }
+    
+    updateConnectionStatus(status, type) {
+        this.connectionStatus.textContent = status;
+        this.connectionStatus.className = `badge bg-${type} ms-2`;
+    }
+    
+    updateMonitorStatus(status) {
+        this.monitorStatus.textContent = status;
+    }
+    
+    updateLastUpdate() {
+        this.lastUpdate.textContent = new Date().toLocaleString();
+    }
+    
+    playAlertForCriticalEvents(logs) {
+        const hasCriticalEvents = logs.some(log => 
+            log.level === 'Critical' || log.level === 'Error'
+        );
+        
+        if (hasCriticalEvents) {
+            const audio = document.getElementById('alertSound');
+            audio.play().catch(e => {
+                // Ignore audio play errors (user interaction required)
+            });
+        }
+    }
+    
+    getLevelClass(level) {
+        const classes = {
+            'Critical': 'danger',
+            'Error': 'danger',
+            'Warning': 'warning',
+            'Information': 'info',
+            'Verbose': 'secondary'
+        };
+        return classes[level] || 'secondary';
+    }
+    
+    getRowClass(level) {
+        if (level === 'Critical') return 'table-danger';
+        if (level === 'Error') return 'table-danger';
+        if (level === 'Warning') return 'table-warning';
+        return '';
+    }
+    
+    truncate(text, length) {
+        if (!text) return '';
+        return text.length > length ? text.substring(0, length) + '...' : text;
+    }
+}
+
+// Initialize monitor when page loads
+document.addEventListener('DOMContentLoaded', function() {
+    window.realtimeMonitor = new RealtimeMonitor();
+});
+
+// Function for log details modal (reused from logs.html)
+function showLogDetails(logId) {
+    // This function is defined in the base template or imported
+    // Implementation would be the same as in logs.html
+}
+</script>
+{% endblock %}
